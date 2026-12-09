@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { GAME_DAILY_TICKET_CAP } from '@/features/arcade/lib/rewards';
 
 import type { PageHeaderWallet } from '@/features/arcade/components/shell/page-header';
 
@@ -31,7 +32,7 @@ const DEFAULT_SNAPSHOT: GamesWalletSnapshot = {
   credits: 0,
   dailyCredits: {
     earned: 0,
-    cap: 300,
+    cap: GAME_DAILY_TICKET_CAP,
   },
 };
 
@@ -85,7 +86,7 @@ export function GamesWalletProvider({
           credits: payload.wallet?.credits ?? 0,
           dailyCredits: {
             earned: payload.dailyGameCredits?.earned ?? 0,
-            cap: payload.dailyGameCredits?.cap ?? 300,
+            cap: payload.dailyGameCredits?.cap ?? GAME_DAILY_TICKET_CAP,
           },
         });
         setFetched(true);

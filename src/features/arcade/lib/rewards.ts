@@ -66,12 +66,10 @@ export type StoreCurrencyType = CurrencyType;
 export const CREDIT_INCREMENT = 5;
 export const PRIMARY_CURRENCY_NAME = 'Tickets';
 export const PRIMARY_CURRENCY_STORAGE_TYPE: CurrencyType = 'credits';
-// Economy speed profile: unlimited play with a capped daily Ticket payout.
-// 2026-06 rework: cap raised 150 → 300 and per-run rewards scaled up (see
-// MAX_GAME_RUN_CREDITS / calculateGameRewardCredits in wallet.ts) so the cap is
-// reachable in a normal session (~5 strong runs) while the daily featured game —
-// paying 2x and earning above the cap — stays the fastest way to top up.
-export const GAME_DAILY_TICKET_CAP = 300;
+// Unlimited play with a shared daily game-ticket payout cap.
+// Raised from 300 to 900 in December 2026. Per-run payouts keep their existing
+// reward curve; featured games retain their separate bonus headroom.
+export const GAME_DAILY_TICKET_CAP = 900;
 export const GAME_DAILY_CREDIT_CAP = GAME_DAILY_TICKET_CAP;
 
 /** Max credits a single (non-featured) run can pay before the daily cap clamps it.

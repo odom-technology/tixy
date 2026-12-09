@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { GAME_DAILY_TICKET_CAP } from '@/features/arcade/lib/rewards';
 import { Grid3x3, Eraser, Pencil, CircleHelp } from 'lucide-react';
 
 import { ArcadeButton, ArcadeSegmented } from '@/features/arcade/components/ui/arcade-ui';
@@ -92,7 +93,7 @@ export default function SudokuClient() {
   const [walletBalances, setWalletBalances] = useState({ credits: 0 });
   const [dailyCreditsProgress, setDailyCreditsProgress] = useState({
     earned: 0,
-    cap: 300,
+    cap: GAME_DAILY_TICKET_CAP,
   });
   const [sudokuTheme, setSudokuTheme] =
     useState<SudokuCosmeticTheme>(DEFAULT_SUDOKU_THEME);
@@ -154,12 +155,12 @@ export default function SudokuClient() {
       setWalletBalances({ credits: payload.wallet?.credits ?? 0 });
       setDailyCreditsProgress({
         earned: payload.dailyGameCredits?.earned ?? 0,
-        cap: payload.dailyGameCredits?.cap ?? 300,
+        cap: payload.dailyGameCredits?.cap ?? GAME_DAILY_TICKET_CAP,
       });
       setSudokuTheme(buildSudokuTheme(payload));
     } catch {
       setWalletBalances({ credits: 0 });
-      setDailyCreditsProgress({ earned: 0, cap: 300 });
+      setDailyCreditsProgress({ earned: 0, cap: GAME_DAILY_TICKET_CAP });
     }
   }, []);
 

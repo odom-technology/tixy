@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { GAME_DAILY_TICKET_CAP } from '@/features/arcade/lib/rewards';
 import { ArcadeButton } from '@/features/arcade/components/ui/arcade-ui';
 import { Num } from '@/features/arcade/components/ui/num';
 
@@ -163,7 +164,7 @@ export default function Game2048Client() {
   }, [skinSound]);
   const [walletBalances, setWalletBalances] = useState({ credits: 0 });
   // The daily cap still comes back with each save; the shell doesn't show it.
-  const [, setDailyCreditsProgress] = useState({ earned: 0, cap: 300 });
+  const [, setDailyCreditsProgress] = useState({ earned: 0, cap: GAME_DAILY_TICKET_CAP });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [runRewardMessage, setRunRewardMessage] = useState<string | null>(null);
@@ -329,13 +330,13 @@ export default function Game2048Client() {
       });
       setDailyCreditsProgress({
         earned: payload.dailyGameCredits?.earned ?? 0,
-        cap: payload.dailyGameCredits?.cap ?? 300,
+        cap: payload.dailyGameCredits?.cap ?? GAME_DAILY_TICKET_CAP,
       });
       setTheme(buildGame2048Theme(payload));
       setHasLoadedTheme(true);
     } catch {
       setWalletBalances({ credits: 0 });
-      setDailyCreditsProgress({ earned: 0, cap: 300 });
+      setDailyCreditsProgress({ earned: 0, cap: GAME_DAILY_TICKET_CAP });
       setTheme(DEFAULT_2048_THEME);
       setHasLoadedTheme(true);
     }

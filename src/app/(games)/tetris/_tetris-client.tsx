@@ -8,6 +8,7 @@ import {
   useCallback,
   type TouchEvent as ReactTouchEvent,
 } from 'react';
+import { GAME_DAILY_TICKET_CAP } from '@/features/arcade/lib/rewards';
 import {
   DAS_DELAY,
   ARR_SPEED,
@@ -95,7 +96,7 @@ export default function TetrisClient() {
   const [walletBalances, setWalletBalances] = useState({ credits: 0 });
   const [dailyCreditsProgress, setDailyCreditsProgress] = useState({
     earned: 0,
-    cap: 300,
+    cap: GAME_DAILY_TICKET_CAP,
   });
 
   // Theme — stored as ref for 60fps canvas reads AND as state for UI panel colors.
@@ -202,7 +203,7 @@ export default function TetrisClient() {
       });
       setDailyCreditsProgress({
         earned: payload.dailyGameCredits?.earned ?? 0,
-        cap: payload.dailyGameCredits?.cap ?? 300,
+        cap: payload.dailyGameCredits?.cap ?? GAME_DAILY_TICKET_CAP,
       });
       const nextTheme = buildTetrisTheme(payload);
       themeRef.current = nextTheme;

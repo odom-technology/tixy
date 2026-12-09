@@ -63,7 +63,7 @@ months on a new install, machine rounds and the ledgers to the start.
 | spent | Earned tickets destroyed: counter purchases, machine stakes net of refunded stakes, continues, and admin adjustments on days they net negative. |
 | net | Minted minus spent: the change in all wallet balances. |
 | in wallets | The sum of `wallets.credits` now, and how many accounts hold any. |
-| daily cap hit | Player-game-days in `game_daily_earnings` at or over the cap (300), ÷ player-game-days that earned anything. |
+| daily cap hit | Player-game-days in `game_daily_earnings` at or over the cap (900), ÷ player-game-days that earned anything. |
 | balances | Accounts by balance band; median, 90th and 99th percentile over holders; the share of all tickets the top 1% of holders hold. |
 | bought tickets | Stripe packs and ad rewards in, counter purchases out, refunds and disputes reversed, from `store_credit_ledger`. They never reach machines. |
 

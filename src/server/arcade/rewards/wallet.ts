@@ -598,7 +598,7 @@ export const calculateGameRewardCredits = (context: GameRewardContext) => {
   // tickets, a casual one (34 ms) 20 and takes 18, a good one (24 ms) 55 in
   // 48 s and takes 41, a sharp one (15 ms) 150 and takes 65. 215 hits pay 74
   // of the 75 per-run cap. A good player earns about 46 tickets a minute with
-  // the result card between runs, so the 300 daily cap is about 7 good runs. Distribution in scripts/verify-ticket-stop-replay.ts.
+  // the result card between runs, so the daily cap takes multiple good runs. Distribution in scripts/verify-ticket-stop-replay.ts.
   if (context.gameType === 'ticket-stop') {
     return saturatingCurve(context.score / TICKET_STOP_LOCK_REWARD_DIVISOR);
   }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { GAME_DAILY_TICKET_CAP } from '@/features/arcade/lib/rewards';
 import { ArcadeButton } from '@/features/arcade/components/ui/arcade-ui';
 import { GameLeaderboard } from '@/features/arcade/components/game-leaderboard';
 import { GameLeaderboardModal } from '@/features/arcade/components/game-leaderboard-modal';
@@ -393,7 +394,7 @@ export default function HighStrikerClient() {
   const [highScore, setHighScore] = useState<number | null>(null);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [walletBalances, setWalletBalances] = useState({ credits: 0 });
-  const [, setDailyCreditsProgress] = useState({ earned: 0, cap: 300 });
+  const [, setDailyCreditsProgress] = useState({ earned: 0, cap: GAME_DAILY_TICKET_CAP });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [runRewardMessage, setRunRewardMessage] = useState<string | null>(null);
@@ -587,12 +588,12 @@ export default function HighStrikerClient() {
       setWalletBalances({ credits: payload.wallet?.credits ?? 0 });
       setDailyCreditsProgress({
         earned: payload.dailyGameCredits?.earned ?? 0,
-        cap: payload.dailyGameCredits?.cap ?? 300,
+        cap: payload.dailyGameCredits?.cap ?? GAME_DAILY_TICKET_CAP,
       });
       setStrikerTheme(buildHighStrikerTheme(payload));
     } catch {
       setWalletBalances({ credits: 0 });
-      setDailyCreditsProgress({ earned: 0, cap: 300 });
+      setDailyCreditsProgress({ earned: 0, cap: GAME_DAILY_TICKET_CAP });
     }
   }, []);
 

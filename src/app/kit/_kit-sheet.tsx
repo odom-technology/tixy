@@ -1,6 +1,7 @@
 'use client';
 
 import { Search } from 'lucide-react';
+import { GAME_DAILY_TICKET_CAP } from '@/features/arcade/lib/rewards';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { AchievementIcon } from '@/features/arcade/components/achievements/achievement-icon';
@@ -176,7 +177,7 @@ export function KitSheet() {
 
       <Section id='cap' title='the daily cap'>
         <div className='kit-stack'>
-          <DailyCapNotice wanted={50} awarded={20} cap={300} />
+          <DailyCapNotice wanted={50} awarded={20} cap={GAME_DAILY_TICKET_CAP} />
           <DailyCapNotice wanted={40} awarded={0} />
         </div>
       </Section>

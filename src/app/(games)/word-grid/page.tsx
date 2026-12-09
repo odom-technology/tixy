@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { GAME_DAILY_TICKET_CAP } from '@/features/arcade/lib/rewards';
 import { Delete } from 'lucide-react';
 import { ArcadeButton } from '@/features/arcade/components/ui/arcade-ui';
 import { DAILY_BOARD_MODES, GameLeaderboard } from '@/features/arcade/components/game-leaderboard';
@@ -294,7 +295,7 @@ export default function WordGridPage() {
 
   const [walletBalances, setWalletBalances] = useState({ credits: 0 });
   // The daily cap still comes back with each save; the shell doesn't show it.
-  const [, setDailyCreditsProgress] = useState({ earned: 0, cap: 300 });
+  const [, setDailyCreditsProgress] = useState({ earned: 0, cap: GAME_DAILY_TICKET_CAP });
   const [theme, setTheme] = useState<WordGridCosmeticTheme>(
     DEFAULT_WORD_GRID_THEME,
   );
@@ -372,7 +373,7 @@ export default function WordGridPage() {
         setWalletBalances({ credits: payload.wallet?.credits ?? 0 });
         setDailyCreditsProgress({
           earned: payload.dailyGameCredits?.earned ?? 0,
-          cap: payload.dailyGameCredits?.cap ?? 300,
+          cap: payload.dailyGameCredits?.cap ?? GAME_DAILY_TICKET_CAP,
         });
         setTheme(buildWordGridTheme(payload));
       } catch {

@@ -8,6 +8,7 @@ import {
   useMemo,
   type MouseEvent,
 } from 'react';
+import { GAME_DAILY_TICKET_CAP } from '@/features/arcade/lib/rewards';
 import {
   RotateCcw,
   Share2,
@@ -90,7 +91,7 @@ export default function TypingTestPage() {
   const [walletBalances, setWalletBalances] = useState({ credits: 0 });
   const [dailyCreditsProgress, setDailyCreditsProgress] = useState({
     earned: 0,
-    cap: 300,
+    cap: GAME_DAILY_TICKET_CAP,
   });
   const [leaderboardRefreshKey, setLeaderboardRefreshKey] = useState(0);
   const [highScore, setHighScore] = useState<Record<GameMode, number>>({
@@ -239,7 +240,7 @@ export default function TypingTestPage() {
       });
       if (!response.ok) {
         setWalletBalances({ credits: 0 });
-        setDailyCreditsProgress({ earned: 0, cap: 300 });
+        setDailyCreditsProgress({ earned: 0, cap: GAME_DAILY_TICKET_CAP });
         setTypingTheme(DEFAULT_TYPING_THEME);
         return;
       }
@@ -249,12 +250,12 @@ export default function TypingTestPage() {
       });
       setDailyCreditsProgress({
         earned: payload.dailyGameCredits?.earned ?? 0,
-        cap: payload.dailyGameCredits?.cap ?? 300,
+        cap: payload.dailyGameCredits?.cap ?? GAME_DAILY_TICKET_CAP,
       });
       setTypingTheme(buildTypingTheme(payload));
     } catch {
       setWalletBalances({ credits: 0 });
-      setDailyCreditsProgress({ earned: 0, cap: 300 });
+      setDailyCreditsProgress({ earned: 0, cap: GAME_DAILY_TICKET_CAP });
       setTypingTheme(DEFAULT_TYPING_THEME);
     }
   }, []);

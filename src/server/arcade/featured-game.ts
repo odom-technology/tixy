@@ -18,7 +18,7 @@ import { floorPoolsActive } from '@/server/arcade/floor-pools';
 export const FEATURED_CREDIT_MULTIPLIER = 2;
 /** Extra ticket headroom (above the normal daily cap) earnable on the featured
  *  game only — "a little more than the cap" to reward playing the day's game.
- *  Scaled with the 2026-06 cap raise (150 → 300): featured-day ceiling is 375. */
+ *  With the standard 900-ticket cap, the featured-day ceiling is 975. */
 export const FEATURED_CAP_BONUS = 75;
 
 /**

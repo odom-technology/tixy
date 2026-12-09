@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { GAME_DAILY_TICKET_CAP } from '@/features/arcade/lib/rewards';
 import {
   Trophy,
   Share2,
@@ -199,7 +200,7 @@ export default function PangramPage() {
   const [leaderboardRefreshKey, setLeaderboardRefreshKey] = useState(0);
   const [leaderboardMode, setLeaderboardMode] = useState<'daily' | 'alltime'>('daily');
   const [walletBalances, setWalletBalances] = useState({ credits: 0 });
-  const [dailyCreditsProgress, setDailyCreditsProgress] = useState({ earned: 0, cap: 300 });
+  const [dailyCreditsProgress, setDailyCreditsProgress] = useState({ earned: 0, cap: GAME_DAILY_TICKET_CAP });
   const {
     reward: runReward,
     achievements: runAchievements,
@@ -271,7 +272,7 @@ export default function PangramPage() {
         setWalletBalances({ credits: payload.wallet?.credits ?? 0 });
         setDailyCreditsProgress({
           earned: payload.dailyGameCredits?.earned ?? 0,
-          cap: payload.dailyGameCredits?.cap ?? 300,
+          cap: payload.dailyGameCredits?.cap ?? GAME_DAILY_TICKET_CAP,
         });
         setTheme(buildPangramTheme(payload));
       } catch {

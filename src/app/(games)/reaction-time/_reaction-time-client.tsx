@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useCallback, useEffect } from 'react';
+import { GAME_DAILY_TICKET_CAP } from '@/features/arcade/lib/rewards';
 import type { CSSProperties } from 'react';
 import {
   RotateCcw,
@@ -134,7 +135,7 @@ export default function ReactionTimePage() {
   const [walletBalances, setWalletBalances] = useState({ credits: 0 });
   const [dailyCreditsProgress, setDailyCreditsProgress] = useState({
     earned: 0,
-    cap: 300,
+    cap: GAME_DAILY_TICKET_CAP,
   });
   const [prefireWarning, setPrefireWarning] = useState(false);
   const [nextRoundCountdown, setNextRoundCountdown] = useState<number | null>(
@@ -433,7 +434,7 @@ export default function ReactionTimePage() {
       });
       if (!response.ok) {
         setWalletBalances({ credits: 0 });
-        setDailyCreditsProgress({ earned: 0, cap: 300 });
+        setDailyCreditsProgress({ earned: 0, cap: GAME_DAILY_TICKET_CAP });
         setReactionTheme(DEFAULT_REACTION_THEME);
         return;
       }
@@ -443,12 +444,12 @@ export default function ReactionTimePage() {
       });
       setDailyCreditsProgress({
         earned: payload.dailyGameCredits?.earned ?? 0,
-        cap: payload.dailyGameCredits?.cap ?? 300,
+        cap: payload.dailyGameCredits?.cap ?? GAME_DAILY_TICKET_CAP,
       });
       setReactionTheme(buildReactionTimeTheme(payload));
     } catch {
       setWalletBalances({ credits: 0 });
-      setDailyCreditsProgress({ earned: 0, cap: 300 });
+      setDailyCreditsProgress({ earned: 0, cap: GAME_DAILY_TICKET_CAP });
       setReactionTheme(DEFAULT_REACTION_THEME);
     }
   }, []);

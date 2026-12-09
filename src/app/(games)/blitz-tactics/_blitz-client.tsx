@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { GAME_DAILY_TICKET_CAP } from '@/features/arcade/lib/rewards';
 import { Zap, CircleHelp } from 'lucide-react';
 import { ArcadeButton } from '@/features/arcade/components/ui/arcade-ui';
 import { GameLeaderboard } from '@/features/arcade/components/game-leaderboard';
@@ -86,7 +87,7 @@ export default function BlitzTacticsClient() {
 
   const [showLeaderboard, setShowLeaderboard] = useState(false);
   const [walletBalances, setWalletBalances] = useState({ credits: 0 });
-  const [dailyCreditsProgress, setDailyCreditsProgress] = useState({ earned: 0, cap: 300 });
+  const [dailyCreditsProgress, setDailyCreditsProgress] = useState({ earned: 0, cap: GAME_DAILY_TICKET_CAP });
   const [chessTheme, setChessTheme] = useState<ChessTheme>(DEFAULT_CHESS_THEME);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -165,7 +166,7 @@ export default function BlitzTacticsClient() {
       setWalletBalances({ credits: payload.wallet?.credits ?? 0 });
       setDailyCreditsProgress({
         earned: payload.dailyGameCredits?.earned ?? 0,
-        cap: payload.dailyGameCredits?.cap ?? 300,
+        cap: payload.dailyGameCredits?.cap ?? GAME_DAILY_TICKET_CAP,
       });
       const equipped = payload?.equipped ?? [];
       const fields: Record<string, unknown> = {};
