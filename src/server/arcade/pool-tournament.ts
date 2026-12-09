@@ -7,7 +7,8 @@
 // ---------------------------------------------------------------------------
 
 import crypto from 'node:crypto';
-import { query, queryOne } from '@/server/db/client';
+import { Client, type PoolClient } from 'pg';
+import { getDatabaseUrl, query, queryOne, withTransaction } from '@/server/db/client';
 import { broadcast } from '@/server/events';
 import { getElo, STARTING_ELO } from '@/server/arcade/pool-elo';
 import {
@@ -535,16 +536,49 @@ async function createTournamentPoolMatch(
   p1Name: string,
   p2Id: string,
   p2Name: string,
+  client?: PoolClient,
 ): Promise<string> {
   const poolMatch = await createMatch(p1Id, p1Name, {
     invitedUserId: p2Id,
     tournamentMatchId,
-  });
-  await joinMatch(poolMatch.id, p2Id, p2Name);
+  }, client);
+  if (client) {
+    const now = Date.now();
+    await client.query(
+      `UPDATE pool_matches
+       SET player2_id = $1, player2_name = $2, invited_user_id = NULL,
+           status = 'active', current_turn = $3, turn_started_at = $4, updated_at = $4
+       WHERE id = $5 AND status = 'waiting' AND player2_id IS NULL`,
+      [p2Id, p2Name, Math.random() < 0.5 ? p2Id : p1Id, now, poolMatch.id],
+    );
+  } else {
+    await joinMatch(poolMatch.id, p2Id, p2Name);
+  }
   return poolMatch.id;
 }
 
 export async function startTournament(tournamentId: string): Promise<Tournament> {
+  // Keep the advisory lock on a dedicated session: seeding helpers use the
+  // shared pool, so the lock must not consume a pool slot while they run.
+  // Otherwise distinct simultaneous starts can occupy every pool connection.
+  const client = new Client({ connectionString: getDatabaseUrl() });
+  await client.connect();
+  try {
+    const locked = (await client.query<{ locked: boolean }>(
+      `SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS locked`,
+      [`pool-tournament-start:${tournamentId}`],
+    )).rows[0]?.locked === true;
+    if (!locked) throw new Error('Tournament start is already in progress.');
+    return await startTournamentUnlocked(tournamentId);
+  } finally {
+    // Closing the session also releases its advisory lock on every exit path.
+    await client.end();
+  }
+}
+
+// Existing seeding remains multi-statement; the guard serializes starts but
+// does not claim to make all historical seeding failure paths transactional.
+async function startTournamentUnlocked(tournamentId: string): Promise<Tournament> {
   const tournament = await getTournament(tournamentId);
   if (!tournament) throw new Error('Tournament not found.');
   if (tournament.status !== 'registration')
@@ -753,31 +787,8 @@ export async function startTournament(tournamentId: string): Promise<Tournament>
     }
   }
 
-  // Create pool matches for all non-bye round 1 matches that have both players
-  const activableR1 = (await query<TournamentMatchRow>(
-    `SELECT ${TOURNAMENT_MATCH_SELECT} FROM pool_tournament_matches
-     WHERE tournament_id = $1 AND bracket = 'winners' AND round = 1 AND status = 'pending'`,
-    [tournamentId],
-  )).rows.filter((m) => m.player1Id && m.player2Id);
-
-  for (const m of activableR1) {
-    const poolMatchId = await createTournamentPoolMatch(
-      m.id,
-      m.player1Id!,
-      m.player1Name!,
-      m.player2Id!,
-      m.player2Name!,
-    );
-    await query(
-      `UPDATE pool_tournament_matches
-       SET status = 'active', series_match_ids = $1
-       WHERE id = $2`,
-      [JSON.stringify([poolMatchId]), m.id],
-    );
-  }
-
-  // Also try to activate any losers/later round matches that might already have both players
-  // (from cascading byes)
+  // Betting-enabled events keep every ready slot pending until the organizer
+  // starts its round. Non-betting events activate R1 and any slots filled by byes.
   await tryActivatePendingMatches(tournamentId, tournament);
 
   // Update tournament status
@@ -1301,77 +1312,122 @@ export async function startTournamentRound(
   round: number,
   bracket?: TournamentBracketType,
 ): Promise<{ activated: number }> {
-  const tournament = await getTournament(tournamentId);
-  if (!tournament) throw new Error('Tournament not found.');
-  if (tournament.status !== 'active')
-    throw new Error('Tournament is not active.');
-  if (!tournament.bettingEnabled)
-    throw new Error(
-      'Manual round start is only for betting-enabled tournaments.',
-    );
-
-  const params: unknown[] = [tournamentId, round];
-  let bracketClause = '';
-  if (bracket) {
-    bracketClause = 'AND bracket = $3';
-    params.push(bracket);
+  if (!Number.isInteger(round) || round < 1) throw new Error('Valid round number is required.');
+  if (bracket && !['winners', 'losers', 'grand_final'].includes(bracket)) {
+    throw new Error('Invalid tournament bracket.');
   }
 
-  const pendingMatches = await query<TournamentMatchRow>(
-    `SELECT ${TOURNAMENT_MATCH_SELECT} FROM pool_tournament_matches
-     WHERE tournament_id = $1
-       AND status = 'pending'
-       AND round = $2
-       AND player1_id IS NOT NULL
-       AND player2_id IS NOT NULL
-       AND is_bye = false
-       ${bracketClause}`,
-    params,
-  );
+  const { tournament, started } = await withTransaction(async (client) => {
+    // Serialize round-start retries and competing administrators. All games and
+    // slot links commit together, so a failure cannot leave an orphaned game.
+    const tournamentRow = (await client.query<TournamentRow>(
+      `SELECT ${TOURNAMENT_SELECT} FROM pool_tournaments WHERE id = $1 FOR UPDATE`,
+      [tournamentId],
+    )).rows[0];
+    if (!tournamentRow) throw new Error('Tournament not found.');
+    const tournament = rowToTournament(tournamentRow);
+    if (tournament.status !== 'active') throw new Error('Tournament is not active.');
+    if (!tournament.bettingEnabled) {
+      throw new Error('Manual round start is only for betting-enabled tournaments.');
+    }
 
-  let activated = 0;
-  for (const m of pendingMatches.rows) {
-    const poolMatchId = await createTournamentPoolMatch(
-      m.id,
-      m.player1Id!,
-      m.player1Name!,
-      m.player2Id!,
-      m.player2Name!,
+    const pendingMatches = await client.query<TournamentMatchRow>(
+      `SELECT ${TOURNAMENT_MATCH_SELECT} FROM pool_tournament_matches
+       WHERE tournament_id = $1 AND status = 'pending' AND round = $2
+         AND player1_id IS NOT NULL AND player2_id IS NOT NULL AND is_bye = false
+         ${bracket ? 'AND bracket = $3' : ''}
+       ORDER BY id FOR UPDATE`,
+      bracket ? [tournamentId, round, bracket] : [tournamentId, round],
     );
-    await query(
-      `UPDATE pool_tournament_matches
-       SET status = 'active', series_match_ids = $1
-       WHERE id = $2`,
-      [JSON.stringify([poolMatchId]), m.id],
-    );
+    const started: Array<{ match: TournamentMatchRow; poolMatchId: string }> = [];
+    for (const match of pendingMatches.rows) {
+      const poolMatchId = await createTournamentPoolMatch(
+        match.id, match.player1Id!, match.player1Name!, match.player2Id!, match.player2Name!, client,
+      );
+      await client.query(
+        `UPDATE pool_tournament_matches SET status = 'active', series_match_ids = $1 WHERE id = $2`,
+        [JSON.stringify([poolMatchId]), match.id],
+      );
+      started.push({ match, poolMatchId });
+    }
+    return { tournament, started };
+  });
 
+  // External effects occur only after commit; the duplicate request has none.
+  for (const { match, poolMatchId } of started) {
+    broadcast('poolLobby', { type: 'match_created', matchId: poolMatchId });
+    broadcast([`pool:${poolMatchId}`, 'poolMatch'], { matchId: poolMatchId, type: 'opponent_joined', userId: match.player2Id, userName: match.player2Name });
     void createBulkNotifications([
-      {
-        userId: m.player1Id!,
-        type: 'game_turn',
-        title: 'Tournament match ready!',
-        body: `Your ${tournament.name} match vs ${m.player2Name} is ready to play.`,
-        href: `/8-ball/${poolMatchId}`,
-        preferenceKey: 'game_notifications',
-      },
-      {
-        userId: m.player2Id!,
-        type: 'game_turn',
-        title: 'Tournament match ready!',
-        body: `Your ${tournament.name} match vs ${m.player1Name} is ready to play.`,
-        href: `/8-ball/${poolMatchId}`,
-        preferenceKey: 'game_notifications',
-      },
+      { userId: match.player1Id!, type: 'game_turn', title: 'Tournament match ready!',
+        body: `Your ${tournament.name} match vs ${match.player2Name} is ready to play.`,
+        href: `/8-ball/${poolMatchId}`, preferenceKey: 'game_notifications' },
+      { userId: match.player2Id!, type: 'game_turn', title: 'Tournament match ready!',
+        body: `Your ${tournament.name} match vs ${match.player1Name} is ready to play.`,
+        href: `/8-ball/${poolMatchId}`, preferenceKey: 'game_notifications' },
     ]);
-
-    activated++;
   }
+  if (started.length > 0) broadcast('poolTournament', { type: 'round_started', tournamentId, round });
+  return { activated: started.length };
+}
 
-  if (activated > 0) {
-    broadcast('poolTournament', { type: 'round_started', tournamentId, round });
-  }
-
-  return { activated };
+/** Repair a final that finished before tournament completion was persisted.
+ * Early termination must use cancellation/refunds, not invent a champion. */
+export async function finishTournamentFromFinal(tournamentId: string): Promise<{ winnerId: string; winnerName: string }> {
+  const result = await withTransaction(async (client) => {
+    const row = (await client.query<TournamentRow>(
+      `SELECT ${TOURNAMENT_SELECT} FROM pool_tournaments WHERE id = $1 FOR UPDATE`, [tournamentId],
+    )).rows[0];
+    if (!row) throw new Error('Tournament not found.');
+    const tournament = rowToTournament(row);
+    if (tournament.status !== 'active') throw new Error('Tournament is not active.');
+    const matches = (await client.query<TournamentMatchRow>(
+      `SELECT ${TOURNAMENT_MATCH_SELECT} FROM pool_tournament_matches
+       WHERE tournament_id = $1 ORDER BY round, position FOR UPDATE`, [tournamentId],
+    )).rows.map(rowToTournamentMatch);
+    const doubleElimination = tournament.hasLosersBracket && (tournament.totalRounds ?? 0) > 1;
+    let final: TournamentMatch | undefined;
+    if (doubleElimination) {
+      const first = matches.find((m) => m.bracket === 'grand_final' && m.round === 1);
+      if (first?.status === 'completed' && first.winnerId) {
+        if (first.winnerId === first.player1Id) final = first;
+        else if (first.winnerId === first.player2Id) {
+          final = matches.find((m) => m.bracket === 'grand_final' && m.round === 2);
+        }
+      }
+    } else {
+      final = matches.find((m) => m.bracket === 'winners' && m.round === tournament.totalRounds && m.position === 1);
+    }
+    if (!final || final.status !== 'completed' || !final.winnerId) {
+      throw new Error('The final is not complete. Cancel the tournament to stop it early and refund wagers.');
+    }
+    const winnerId = final.winnerId;
+    const winnerName = winnerId === final.player1Id ? final.player1Name : winnerId === final.player2Id ? final.player2Name : null;
+    const participant = (await client.query<{ userId: string }>(
+      `SELECT user_id AS "userId" FROM pool_tournament_participants WHERE tournament_id = $1 AND user_id = $2`,
+      [tournamentId, winnerId],
+    )).rows[0];
+    if (!winnerName || !participant) throw new Error('The final winner is not a registered participant.');
+    if (matches.some((m) => m.status !== 'completed' && m.player1Id && m.player2Id && !m.isBye)) {
+      throw new Error('Tournament matches are unfinished. Cancel the tournament to stop it early and refund wagers.');
+    }
+    const openGame = (await client.query(
+      `SELECT pm.id FROM pool_matches pm JOIN pool_tournament_matches tm ON tm.id = pm.tournament_match_id
+       WHERE tm.tournament_id = $1 AND pm.status IN ('waiting', 'active') LIMIT 1`, [tournamentId],
+    )).rows[0];
+    const openWager = (await client.query(
+      `SELECT id FROM pool_tournament_wagers WHERE tournament_id = $1 AND status = 'active' LIMIT 1`, [tournamentId],
+    )).rows[0];
+    if (openGame || openWager) throw new Error('Games or wagers are still unresolved. Cancel the tournament to stop it early and refund wagers.');
+    const now = Date.now();
+    await client.query(`UPDATE pool_tournament_participants SET placement = 1 WHERE tournament_id = $1 AND user_id = $2`, [tournamentId, winnerId]);
+    await client.query(`UPDATE pool_tournaments SET status = 'completed', winner_id = $1, winner_name = $2, completed_at = $3 WHERE id = $4`, [winnerId, winnerName, now, tournamentId]);
+    return { winnerId, winnerName };
+  });
+  const participants = await getParticipants(tournamentId);
+  void createBulkNotifications(participants.map((p) => ({ userId: p.userId, type: 'game_turn' as const,
+    title: 'Tournament complete!', body: `${result.winnerName} won the tournament!`, href: '/8-ball', preferenceKey: 'game_notifications' as const })));
+  broadcast('poolTournament', { type: 'tournament_completed', tournamentId });
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -1379,11 +1435,13 @@ export async function startTournamentRound(
 // ---------------------------------------------------------------------------
 
 export async function overrideTournamentMatchResult({
+  tournamentId,
   tournamentMatchId,
   winnerId,
   modUserId,
   reason,
 }: {
+  tournamentId: string;
   tournamentMatchId: string;
   winnerId: string;
   modUserId: string;
@@ -1395,10 +1453,12 @@ export async function overrideTournamentMatchResult({
   );
   if (!tMatchRow) throw new Error('Tournament match not found.');
   const tMatch = rowToTournamentMatch(tMatchRow);
+  if (tMatch.tournamentId !== tournamentId) throw new Error('Tournament match not found in this tournament.');
 
   const tournament = await getTournament(tMatch.tournamentId);
   if (!tournament) throw new Error('Tournament not found.');
 
+  if (tournament.status !== 'active') throw new Error('Tournament is not active.');
   if (tMatch.status === 'completed')
     throw new Error('Match already completed.');
 

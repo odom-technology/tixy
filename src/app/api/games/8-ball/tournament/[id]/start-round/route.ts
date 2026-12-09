@@ -34,6 +34,10 @@ export async function POST(
     return NextResponse.json({ error: 'Valid round number is required.' }, { status: 400 });
   }
 
+  if (bracket !== undefined && !['winners', 'losers', 'grand_final'].includes(bracket)) {
+    return NextResponse.json({ error: 'Valid tournament bracket is required.' }, { status: 400 });
+  }
+
   const { id: tournamentId } = await params;
 
   try {

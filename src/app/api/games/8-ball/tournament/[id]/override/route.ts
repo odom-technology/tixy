@@ -22,9 +22,7 @@ export async function POST(
     return NextResponse.json({ error: 'Insufficient permissions.' }, { status: 403 });
   }
 
-  // tournamentId from the URL is available for validation but the override
-  // function operates on tournamentMatchId directly
-  await params;
+  const { id: tournamentId } = await params;
 
   let body: { tournamentMatchId?: string; winnerId?: string; reason?: string };
   try {
@@ -45,6 +43,7 @@ export async function POST(
 
   try {
     await overrideTournamentMatchResult({
+      tournamentId,
       tournamentMatchId: body.tournamentMatchId,
       winnerId: body.winnerId,
       modUserId: identity.userId,

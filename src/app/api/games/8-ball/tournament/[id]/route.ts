@@ -6,7 +6,7 @@ import {
   getParticipants,
   getTournamentBracket,
   getActivePoolMatchForTournamentMatch,
-  completeTournament,
+  finishTournamentFromFinal,
 } from '@/server/arcade/pool-tournament';
 import { broadcast } from '@/server/events';
 import { getWagersForTournament } from '@/server/arcade/pool-tournament-wagers';
@@ -82,7 +82,7 @@ export async function GET(
   });
 }
 
-/** DELETE — Force-end a tournament (admin only). Body: { winnerId, winnerName } */
+/** DELETE — Cancel/delete, or complete a verified finished final (admin only). */
 export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -155,49 +155,13 @@ export async function DELETE(
     );
   }
 
-  let body: { winnerId?: string; winnerName?: string } = {};
   try {
-    body = await request.json();
-  } catch {
-    /* empty body allowed */
-  }
-
-  // Try to determine the winner from bracket state if not provided
-  let winnerId = body.winnerId;
-  let winnerName = body.winnerName;
-  if (!winnerId) {
-    const bracket = await getTournamentBracket(tournamentId);
-    const allMatches = [
-      ...bracket.winners.flat(),
-      ...bracket.losers.flat(),
-      ...bracket.grandFinal,
-    ];
-    const completedMatches = allMatches.filter((m) => m.winnerId);
-    const lastCompleted = completedMatches[completedMatches.length - 1];
-    if (lastCompleted?.winnerId) {
-      winnerId = lastCompleted.winnerId;
-      winnerName =
-        lastCompleted.winnerId === lastCompleted.player1Id
-          ? (lastCompleted.player1Name ?? 'Player 1')
-          : (lastCompleted.player2Name ?? 'Player 2');
-    }
-  }
-
-  if (!winnerId || !winnerName) {
-    return NextResponse.json(
-      { error: 'Could not determine winner. Provide winnerId and winnerName.' },
-      { status: 400 },
-    );
-  }
-
-  try {
-    await completeTournament(tournamentId, winnerId, winnerName);
-    broadcast('poolTournament', { tournamentId, action: 'completed' });
+    const { winnerId, winnerName } = await finishTournamentFromFinal(tournamentId);
     return NextResponse.json({ success: true, winnerId, winnerName });
   } catch (error) {
     return NextResponse.json(
       { error: (error as Error).message },
-      { status: 500 },
+      { status: 409 },
     );
   }
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { subscribeLive } from '@/lib/liveEvents';
 import { startVisiblePolling } from '@/features/arcade/lib/visible-polling';
 import {
@@ -59,6 +59,10 @@ export function TournamentSection() {
   const [showCreate, setShowCreate] = useState(false);
   const [registering, setRegistering] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [startingRound, setStartingRound] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const roundRequest = useRef(false);
+  const endRequest = useRef(false);
   const [deleting, setDeleting] = useState(false);
   const [overriding, setOverriding] = useState(false);
   const [overrideTarget, setOverrideTarget] = useState<TournamentMatch | null>(
@@ -67,13 +71,29 @@ export function TournamentSection() {
   const [overrideWinnerId, setOverrideWinnerId] = useState('');
   const [overrideReason, setOverrideReason] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
+
+  const loadTournamentDetail = useCallback(async (id: string) => {
+    const res = await fetch(`/api/games/8-ball/tournament/${id}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error('Pool tournament details could not load.');
+    const data: TournamentDetailResponse = await res.json();
+    setDetail(data);
+  }, []);
 
   const loadTournaments = useCallback(async () => {
     try {
       const res = await fetch('/api/games/8-ball/tournament', {
         cache: 'no-store',
       });
-      if (!res.ok) return;
+      if (res.status === 401) {
+        setDetail(null);
+        setListIsAdmin(false);
+        setLoadError(false);
+        return;
+      }
+      if (!res.ok) throw new Error('Pool tournaments could not load.');
       const data = await res.json();
       setTournaments(data.tournaments ?? []);
       if (typeof data.isAdmin === 'boolean') setListIsAdmin(data.isAdmin);
@@ -87,25 +107,14 @@ export function TournamentSection() {
       } else {
         setDetail(null);
       }
+      setLoadError(false);
     } catch {
-      // silent
+      setDetail(null);
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
-  }, []);
-
-  const loadTournamentDetail = async (id: string) => {
-    try {
-      const res = await fetch(`/api/games/8-ball/tournament/${id}`, {
-        cache: 'no-store',
-      });
-      if (!res.ok) return;
-      const data: TournamentDetailResponse = await res.json();
-      setDetail(data);
-    } catch {
-      // silent
-    }
-  };
+  }, [loadTournamentDetail]);
 
   useEffect(() => {
     void loadTournaments();
@@ -237,21 +246,85 @@ export function TournamentSection() {
     setOverrideReason('');
   };
 
+  const handleStartRound = async (round: number) => {
+    if (!detail || roundRequest.current) return;
+    roundRequest.current = true;
+    setStartingRound(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/games/8-ball/tournament/${detail.tournament.id}/start-round`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ round }),
+        },
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to start round.');
+      await loadTournamentDetail(detail.tournament.id);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      roundRequest.current = false;
+      setStartingRound(false);
+    }
+  };
+
+  const handleEndTournament = async () => {
+    if (!detail || endRequest.current) return;
+    if (
+      !confirm(
+        'Finalize this tournament from its completed final? Unfinished tournaments must be canceled instead.',
+      )
+    ) return;
+    endRequest.current = true;
+    setEnding(true);
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/games/8-ball/tournament/${detail.tournament.id}`,
+        { method: 'DELETE' },
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to end tournament.');
+      await loadTournaments();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      endRequest.current = false;
+      setEnding(false);
+    }
+  };
+
   if (loading) return null;
 
   const activeTournament = detail?.tournament;
   const isAdmin = detail?.isAdmin ?? listIsAdmin;
   const hasActiveTournament =
     activeTournament && activeTournament.status !== 'completed';
-  const hasAnything = hasActiveTournament || isAdmin;
+  const hasAnything = hasActiveTournament || isAdmin || loadError || error;
 
   // Nothing to render at all
   if (!hasAnything) return null;
 
   return (
     <>
+      {loadError && (
+        <section className='arcade-card space-y-3 p-4' role='alert'>
+          <p className='text-sm text-danger-text'>Pool tournaments could not load.</p>
+          <ArcadeButton size='sm' onClick={() => void loadTournaments()}>
+            Retry tournaments
+          </ArcadeButton>
+        </section>
+      )}
+      {error && (
+        <div className='rounded-well border border-soft bg-well px-3 py-2 text-xs text-danger-text' role='alert'>
+          {error}
+        </div>
+      )}
       {/* Admin: Create Tournament Button */}
-      {isAdmin && !hasActiveTournament && (
+      {isAdmin && !hasActiveTournament && !loadError && (
         <section className='flex justify-center'>
           <ArcadeButton
             tone='tickets'
@@ -298,12 +371,6 @@ export function TournamentSection() {
               )}
             </div>
           </div>
-
-          {error && (
-            <div className='mb-3 rounded-well border border-soft bg-well px-3 py-2 text-xs text-danger-text'>
-              {error}
-            </div>
-          )}
 
           {/* Registration Phase */}
           {activeTournament.status === 'registration' && (
@@ -452,25 +519,10 @@ export function TournamentSection() {
                       <ArcadeButton
                         tone='tickets'
                         size='sm'
-                        onClick={async () => {
-                          try {
-                            const res = await fetch(
-                              `/api/games/8-ball/tournament/${detail.tournament.id}/start-round`,
-                              {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ round: nextRound }),
-                              },
-                            );
-                            const data = await res.json();
-                            if (!res.ok)
-                              throw new Error(data.error || 'Failed');
-                            await loadTournamentDetail(detail.tournament.id);
-                          } catch (err) {
-                            alert((err as Error).message);
-                          }
-                        }}
+                        onClick={() => void handleStartRound(nextRound)}
+                        disabled={startingRound || ending || deleting}
                       >
+                        {startingRound ? <ArcadeLoadingDots /> : null}
                         Start round <span className='arcade-num'>{nextRound}</span>
                       </ArcadeButton>
                       <span className='text-[11px] text-faint'>
@@ -518,29 +570,10 @@ export function TournamentSection() {
                   <ArcadeButton
                     tone='tickets'
                     size='sm'
-                    onClick={async () => {
-                      if (
-                        !confirm(
-                          'End this tournament? The last match winner will be declared champion.',
-                        )
-                      )
-                        return;
-                      try {
-                        const res = await fetch(
-                          `/api/games/8-ball/tournament/${detail.tournament.id}`,
-                          { method: 'DELETE' },
-                        );
-                        const data = await res.json();
-                        if (!res.ok)
-                          throw new Error(
-                            data.error || 'Failed to end tournament.',
-                          );
-                        await loadTournaments();
-                      } catch (err) {
-                        setError((err as Error).message);
-                      }
-                    }}
+                    onClick={() => void handleEndTournament()}
+                    disabled={ending || startingRound || deleting}
                   >
+                    {ending ? <ArcadeLoadingDots /> : null}
                     End tournament
                   </ArcadeButton>
                 </div>

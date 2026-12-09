@@ -83,7 +83,8 @@ explains fetching it and the equivalent PowerShell environment setup.
 - PostgreSQL stores accounts, scores, tickets, catalog, and site settings.
 - Server replay validates outcomes. Browser code does not award tickets.
 - [Environment reference](env/README.md), [game catalog](docs/game-catalog.json),
-  [admin metrics](docs/admin-metrics.md), and [self-hosting](docs/self-hosting.md).
+  [admin metrics](docs/admin-metrics.md), [pool tournaments](docs/pool-tournaments.md),
+  and [self-hosting](docs/self-hosting.md).
 
 This repository contains source, schemas, sample configuration, and tests.
 Production operations live in a separate private repository. User data, backups,

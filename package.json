@@ -27,6 +27,8 @@
     "test:admin-metrics": "tsx scripts/verify-admin-metrics.ts",
     "test:smoke": "node scripts/smoke.mjs",
     "test:admin-routes": "tsx scripts/verify-admin-routes.ts",
+    "test:pool-tournament-admin": "tsx scripts/verify-pool-tournament-admin.ts",
+    "test:pool-tournament-browser": "node scripts/verify-pool-tournament-browser.mjs",
     "test:feedback-conversations": "node scripts/verify-feedback-conversations.mjs",
     "test:site-availability": "tsx scripts/verify-site-availability.ts",
     "test:stripe-payments": "tsx scripts/verify-stripe-payments.ts",
